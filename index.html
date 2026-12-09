@@ -922,16 +922,11 @@ document.getElementById('fixDate').addEventListener('change', () => {
   updateFixFields();
   restoreFocus('fixPts');
 });
-// Регистрация Service Worker
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js')
-      .then(registration => {
-        console.log('Service Worker зарегистрирован с областью:', registration.scope);
-      })
-      .catch(error => {
-        console.error('Ошибка регистрации Service Worker:', error);
-      });
+    navigator.serviceWorker.register('./sw.js')
+      .then(reg => console.log('Service Worker зарегистрирован:', reg.scope))
+      .catch(err => console.error('Ошибка Service Worker:', err));
   });
 }
 </script>
