@@ -4,12 +4,26 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="format-detection" content="telephone=no">
+<meta name="color-scheme" content="light">
+<meta name="description" content="Rossko — учёт точек по волнам за день с выгрузкой в CSV">
 <meta name="theme-color" content="#2f6fed">
+
+<title>Rossko — учёт точек</title>
+
+<!-- Иконки -->
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="shortcut icon" href="icon.svg">
+
+<!-- iOS -->
+<link rel="apple-touch-icon" href="apple-touch-icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Rossko учёт">
+
+<!-- Android / PWA -->
 <meta name="mobile-web-app-capable" content="yes">
-<title>Rossko учёт</title>
+<link rel="manifest" href="manifest.webmanifest">
+
 <style>
   html {
     -webkit-text-size-adjust: 100%;
@@ -354,7 +368,6 @@ function save() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e) {}
 }
 
-// день с автопереходом через полночь
 function day() {
   const k = todayKey();
   if (k !== currentDayKey) {
@@ -390,7 +403,6 @@ function restoreFocus(id) {
   try { el.focus(); } catch(e) {}
 }
 
-// Фильтр ввода: оставляем только цифры, позиция каретки сохраняется
 function keepDigits(input) {
   const v = input.value;
   if (/^\d*$/.test(v)) return;
@@ -405,9 +417,6 @@ function keepDigits(input) {
   try { input.setSelectionRange(newPos, newPos); } catch(_) {}
 }
 
-// ================== Рендер волн ==================
-
-// Выравнивает массивы counts/times под указанное число волн
 function ensureWaveArrays(d, visible) {
   while (d.counts.length < visible) d.counts.push('');
   while (d.times.length < visible) {
@@ -464,7 +473,6 @@ function renderWaves() {
   updateBanner(wrap);
 }
 
-// Точечная синхронизация строк: активный input не пересоздаётся
 function syncWaveRows(focusIdx) {
   const d = day();
   let visible = visibleWaves();
@@ -492,8 +500,6 @@ function timeOptions(current) {
   }
   return html;
 }
-
-// ================== Обработчики ввода (делегирование) ==================
 
 function onCountInput(e) {
   keepDigits(e.target);
@@ -527,8 +533,6 @@ wavesWrap.addEventListener('change', e => {
   const t = e.target;
   if (t.tagName === 'SELECT') onTimeChange(e);
 });
-
-// ================== Общий рендер ==================
 
 function render() {
   renderWaves();
@@ -638,8 +642,6 @@ function renderStats(focusId) {
   });
   if (focusId) restoreFocus(focusId);
 }
-
-// ================== Действия ==================
 
 function clearDay() {
   if (!confirm('Обнулить все волны за сегодня? История прошлых дней сохранится.')) return;
@@ -763,8 +765,6 @@ function saveFix() {
   showToast('День ' + fmtDate(key) + ' исправлен: ' + pts + ' точ.');
 }
 
-// ================== Экспорт ==================
-
 function exportFileName() {
   const d = new Date();
   const p = n => String(n).padStart(2, '0');
@@ -832,8 +832,6 @@ function doExport() {
   showToast('Файл сохранён в «Загрузки»: ' + name);
 }
 
-// ================== Импорт ==================
-
 function isValidDate(y, m, d) {
   y = Number(y); m = Number(m); d = Number(d);
   if (m < 1 || m > 12 || d < 1 || d > 31) return false;
@@ -886,8 +884,6 @@ function importCSV(input) {
   reader.readAsText(file, 'utf-8');
 }
 
-// ================== Служебное ==================
-
 function fmtDate(k) {
   const [y, m, day] = k.split('-');
   return day + '.' + m + '.' + y;
@@ -914,8 +910,6 @@ function checkDayChange() {
     render();
   }
 }
-
-// ================== Старт ==================
 
 load();
 render();
