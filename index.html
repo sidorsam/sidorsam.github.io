@@ -334,6 +334,23 @@ function todayKey() {
   const d = new Date();
   return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
 }
+
+function lastCompletedDayKeys(n) {
+  const out = [];
+  const base = new Date();
+  base.setHours(0, 0, 0, 0);
+  for (let i = 1; i <= n; i++) {
+    const d = new Date(base);
+    d.setDate(base.getDate() - i);
+    out.push(
+      d.getFullYear() + '-' +
+      String(d.getMonth() + 1).padStart(2, '0') + '-' +
+      String(d.getDate()).padStart(2, '0')
+    );
+  }
+  return out;
+}
+  
 function todayHuman() {
   const d = new Date();
   const days = ['воскресенье','понедельник','вторник','среда','четверг','пятница','суббота'];
@@ -590,32 +607,37 @@ function renderHistory() {
 function renderStats(focusId) {
   const el = document.getElementById('stats');
   const t = todayKey();
-  const all = Object.keys(state.days)
-    .filter(k => k !== t && dayPoints(k) > 0)
-    .sort();
-  if (!all.length) {
+
+  // Есть ли вообще завершённые дни с данными (для пустого состояния)
+  const anyData = Object.keys(state.days).some(k => k !== t && dayPoints(k) > 0);
+  if (!anyData) {
     el.innerHTML = '<div class="empty">Данных по завершённым дням пока нет — заполните волны и дождитесь следующего дня!</div>';
     return;
   }
-  const last30 = all.slice(-30);
-  const last15 = last30.slice(-15);
+
+  const last30Keys = lastCompletedDayKeys(30);
+  const last15Keys = lastCompletedDayKeys(15);
+
+  // Дни внутри 30-дневного интервала, в которых есть точки
+  const daysWithData = last30Keys.filter(k => dayPoints(k) > 0);
   const minPts = state.avgMinPts || 0;
-  const avgDays = last30.filter(k => dayPoints(k) >= minPts);
+  const avgDays = daysWithData.filter(k => dayPoints(k) >= minPts);
 
   const sums = ks => {
     let pts = 0, sum = 0;
     ks.forEach(k => { pts += dayPoints(k); sum += daySum(k); });
     return { pts, sum };
   };
-  const s30 = sums(last30);
-  const s15 = sums(last15);
+
+  const s30 = sums(last30Keys);
+  const s15 = sums(last15Keys);
   const sA = sums(avgDays);
   const avgPts = avgDays.length ? Math.round(sA.pts / avgDays.length) : 0;
   const avgSum = avgDays.length ? Math.round(sA.sum / avgDays.length) : 0;
 
   let note = '';
-  if (avgDays.length < last30.length) {
-    note = '<div class="dayfull">В среднее за день вошли ' + avgDays.length + ' из ' + last30.length +
+  if (avgDays.length < daysWithData.length) {
+    note = '<div class="dayfull">В среднее за день вошли ' + avgDays.length + ' из ' + daysWithData.length +
       ' дней; дни с менее чем ' + minPts + ' точками учтены только в суммах</div>';
   }
 
@@ -642,7 +664,7 @@ function renderStats(focusId) {
   });
   if (focusId) restoreFocus(focusId);
 }
-
+  
 function clearDay() {
   if (!confirm('Обнулить все волны за сегодня? История прошлых дней сохранится.')) return;
   state.days[todayKey()] = { counts: [''], times: [START_MIN], price: state.price };
