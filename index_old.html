@@ -204,6 +204,34 @@
     background: #fff;
     font-family: inherit;
   }
+  .km-card {
+    background: #fff; border-radius: 10px; padding: 12px;
+    margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.06);
+  }
+  .km-head {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 16px; font-weight: 600; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .km-head input[type="checkbox"] { width: 22px; height: 22px; accent-color: #2f6fed; flex: none; }
+  .km-body { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .km-opt { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .km-opt-lab {
+    display: flex; align-items: center; gap: 8px; flex: 1; min-width: 160px;
+    font-size: 16px; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .km-opt input[type="radio"] { width: 20px; height: 20px; accent-color: #2f6fed; flex: none; }
+  .km-opt input[type="text"], .km-kmrow input {
+    width: 130px; font-size: 16px; padding: 8px; text-align: center;
+    border: 1px solid #ccd; border-radius: 8px; min-height: 40px;
+    -webkit-appearance: none; appearance: none; background: #fff; font-family: inherit;
+  }
+  .km-kmrow input { width: 150px; margin-left: 28px; }
+  .km-note {
+    color: #2f6fed; font-size: 14px; font-weight: 600; padding-left: 28px;
+    min-height: 1em; margin: 0;
+  }
   .toast {
     position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom));
     transform: translateX(-50%);
@@ -226,34 +254,6 @@
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; animation: none !important; }
   }
-  .km-block {
-    background: #fff; border-radius: 10px; padding: 12px;
-    margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.06);
-  }
-  .km-header {
-    display: flex; align-items: center; gap: 10px;
-    font-size: 16px; font-weight: 600; cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-    user-select: none; -webkit-user-select: none;
-  }
-  .km-header input[type="checkbox"] {
-    width: 22px; height: 22px; accent-color: #2f6fed; margin: 0; flex-shrink: 0;
-  }
-  #kmSetup {
-    display: none; margin-top: 10px; padding-top: 10px;
-    border-top: 1px solid #e3e7ec; flex-direction: column; gap: 8px;
-  }
-  #kmSetup.open { display: flex; }
-  .km-radio {
-    display: flex; align-items: center; gap: 10px;
-    font-size: 16px; cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-    user-select: none; -webkit-user-select: none;
-  }
-  .km-radio input[type="radio"] {
-    width: 20px; height: 20px; accent-color: #2f6fed; margin: 0; flex-shrink: 0;
-  }
-
 </style>
 </head>
 <body>
@@ -295,26 +295,40 @@
     <span class="setup-err" id="priceErr"></span>
   </div>
 
-  
-  <div class="km-block">
-    <label class="km-header">
-      <input type="checkbox" id="kmToggle" onchange="toggleKm()">
+  <div class="km-card" id="kmCard">
+    <label class="km-head">
+      <input type="checkbox" id="kmOn">
       <span>Учет километража</span>
     </label>
-    <div id="kmSetup">
-      <label class="km-radio">
-        <input type="radio" name="kmMode" value="fixed" onchange="setKmMode('fixed')">
-        <span>Фиксированная доплата</span>
-      </label>
-      <label class="km-radio">
-        <input type="radio" name="kmMode" value="perkm" onchange="setKmMode('perkm')">
-        <span>Доплата за километр</span>
-      </label>
+    <div class="km-body" id="kmBody" style="display:none">
+      <div class="km-opt">
+        <label class="km-opt-lab">
+          <input type="radio" name="kmMode" value="wave" id="kmModeWave">
+          <span>Доплата за волну</span>
+        </label>
+        <input type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done"
+               autocomplete="off" autocapitalize="off" spellcheck="false"
+               id="kmWave" placeholder="сумма за волну, ₽">
+      </div>
+      <div class="km-opt">
+        <label class="km-opt-lab">
+          <input type="radio" name="kmMode" value="km" id="kmModeKm">
+          <span>Доплата за километр</span>
+        </label>
+        <input type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done"
+               autocomplete="off" autocapitalize="off" spellcheck="false"
+               id="kmRate" placeholder="₽ за километр">
+      </div>
+      <div class="km-kmrow" id="kmKmRow" style="display:none">
+        <input type="text" inputmode="decimal" enterkeyhint="done"
+               autocomplete="off" autocapitalize="off" spellcheck="false"
+               id="kmKm" placeholder="километраж, км">
+      </div>
+      <div class="km-note" id="kmNote"></div>
     </div>
   </div>
 
   <div id="waves"></div>
-
 
   <button type="button" class="btn-clear" onclick="clearDay()">Очистить день</button>
 
@@ -375,7 +389,30 @@ function dayPrice(k) {
   if (!d) return state.price;
   return (d.price >= 100 && d.price <= 999) ? d.price : state.price;
 }
-function daySum(k) { return dayPoints(k) * dayPrice(k); }
+function liveSurcharge(d) {
+  const km = d && d.km;
+  if (!km || !km.on) return 0;
+  if (km.mode === 'km') {
+    const rate = parseInt(km.rate, 10) || 0;
+    const kmv = parseFloat(String(km.km || '').replace(',', '.')) || 0;
+    return Math.round(rate * kmv * 100) / 100;
+  }
+  const wave = parseInt(km.wave, 10) || 0;
+  return wave * filledCountOf(d.counts || []);
+}
+function daySurcharge(k) {
+  const d = state.days[k];
+  if (!d) return 0;
+  if (isFinalDay(d)) return d.sur || 0;
+  return liveSurcharge(d);
+}
+function daySum(k) {
+  const d = state.days[k];
+  if (!d) return 0;
+  const base = dayPoints(k) * dayPrice(k);
+  if (isFinalDay(d)) return (typeof d.sum === 'number') ? d.sum : base;
+  return base + liveSurcharge(d);
+}
 
 function todayKey() {
   const d = new Date();
@@ -410,7 +447,8 @@ function finalizeDay(k) {
   if (!d || isFinalDay(d)) return;
   const pts = dayPoints(k);
   const price = dayPrice(k);
-  state.days[k] = { pts: pts, price: price, sum: pts * price };
+  const sur = liveSurcharge(d);
+  state.days[k] = { pts: pts, price: price, sum: pts * price + sur, sur: sur };
 }
 
 function load() {
@@ -443,13 +481,15 @@ function day() {
   return state.days[k];
 }
 
-function filledCount() {
-  const counts = day().counts || [];
+function filledCountOf(counts) {
   let n = 0;
   for (let i = 0; i < counts.length; i++) {
     if (parseInt(counts[i], 10) > 0) n = i + 1;
   }
   return n;
+}
+function filledCount() {
+  return filledCountOf(day().counts || []);
 }
 
 function visibleWaves() {
@@ -478,6 +518,22 @@ function keepDigits(input) {
   const f = v.replace(/\D/g, '');
   input.value = f;
   const newPos = Math.max(0, Math.min(f.length, pos - removed));
+  try { input.setSelectionRange(newPos, newPos); } catch(_) {}
+}
+
+function keepNum(input) {
+  const v = input.value;
+  const f = v.replace(/[^0-9.,]/g, '').replace(/,/g, '.');
+  const firstDot = f.indexOf('.');
+  const fixed = firstDot === -1 ? f : f.slice(0, firstDot + 1) + f.slice(firstDot + 1).replace(/\./g, '');
+  if (fixed === v) return;
+  const pos = input.selectionStart ?? v.length;
+  let removed = 0;
+  for (let i = 0; i < pos && i < v.length; i++) {
+    if (!/[0-9.,]/.test(v[i])) removed++;
+  }
+  input.value = fixed;
+  const newPos = Math.max(0, Math.min(fixed.length, pos - removed));
   try { input.setSelectionRange(newPos, newPos); } catch(_) {}
 }
 
@@ -598,6 +654,94 @@ wavesWrap.addEventListener('change', e => {
   if (t.tagName === 'SELECT') onTimeChange(e);
 });
 
+function kmData() {
+  const d = day();
+  if (!d.km) d.km = { on: false, mode: 'wave', wave: '', rate: '', km: '' };
+  return d.km;
+}
+
+function kmAmountText(n) {
+  const r = Math.round(n * 100) / 100;
+  return Number.isInteger(r) ? fmtMoney(r) : fmtMoney(r).replace('.', ',');
+}
+
+function renderKm() {
+  const km = kmData();
+  const cb = document.getElementById('kmOn');
+  if (!cb) return;
+  cb.checked = !!km.on;
+  document.getElementById('kmBody').style.display = km.on ? 'flex' : 'none';
+  document.getElementById('kmModeWave').checked = km.mode !== 'km';
+  document.getElementById('kmModeKm').checked = km.mode === 'km';
+
+  const waveInp = document.getElementById('kmWave');
+  const rateInp = document.getElementById('kmRate');
+  const kmInp = document.getElementById('kmKm');
+  if (document.activeElement !== waveInp) waveInp.value = km.wave || '';
+  if (document.activeElement !== rateInp) rateInp.value = km.rate || '';
+  if (document.activeElement !== kmInp) kmInp.value = km.km || '';
+
+  const rateFilled = km.rate !== '' && !isNaN(parseInt(km.rate, 10));
+  document.getElementById('kmKmRow').style.display =
+    (km.on && km.mode === 'km' && rateFilled) ? 'block' : 'none';
+
+  let amount = null;
+  if (km.on) {
+    if (km.mode === 'wave') {
+      const w = parseInt(km.wave, 10);
+      if (km.wave !== '' && !isNaN(w)) amount = w * filledCountOf(day().counts || []);
+    } else if (rateFilled) {
+      const r = parseInt(km.rate, 10);
+      const kv = parseFloat(String(km.km || '').replace(',', '.'));
+      if (km.km !== '' && !isNaN(kv)) amount = Math.round(r * kv * 100) / 100;
+    }
+  }
+  document.getElementById('kmNote').textContent =
+    (amount === null) ? '' : 'Доплата ' + kmAmountText(amount) + ' рублей';
+}
+
+document.getElementById('kmOn').addEventListener('change', e => {
+  kmData().on = e.target.checked;
+  save();
+  renderKm();
+  renderTotal();
+});
+document.getElementById('kmModeWave').addEventListener('change', e => {
+  if (!e.target.checked) return;
+  kmData().mode = 'wave';
+  save();
+  renderKm();
+  renderTotal();
+});
+document.getElementById('kmModeKm').addEventListener('change', e => {
+  if (!e.target.checked) return;
+  kmData().mode = 'km';
+  save();
+  renderKm();
+  renderTotal();
+});
+document.getElementById('kmWave').addEventListener('input', e => {
+  keepDigits(e.target);
+  kmData().wave = e.target.value;
+  save();
+  renderKm();
+  renderTotal();
+});
+document.getElementById('kmRate').addEventListener('input', e => {
+  keepDigits(e.target);
+  kmData().rate = e.target.value;
+  save();
+  renderKm();
+  renderTotal();
+});
+document.getElementById('kmKm').addEventListener('input', e => {
+  keepNum(e.target);
+  kmData().km = e.target.value;
+  save();
+  renderKm();
+  renderTotal();
+});
+
 function render() {
   renderWaves();
   renderHeader();
@@ -614,8 +758,9 @@ function renderHeader() {
 
 function renderTotal() {
   const t = todayKey();
+  renderKm();
   const s = dayPoints(t);
-  const rub = '/ ' + fmtMoney(s * dayPrice(t)) + ' \u20BD';
+  const rub = '/ ' + fmtMoney(daySum(t)) + ' \u20BD';
   document.getElementById('total').textContent = s;
   document.getElementById('totalRub').textContent = rub;
   const mt = document.getElementById('miniTotal');
@@ -827,7 +972,8 @@ function saveFix() {
   const price = parseInt(priceInp.value, 10);
   if (isNaN(pts) || pts < 0) { err.textContent = 'Количество точек: 0 или больше'; return; }
   if (isNaN(price) || price < 100 || price > 999) { err.textContent = 'Цена точки: от 100 до 999'; return; }
-  state.days[key] = { pts: pts, price: price, sum: pts * price };
+  const prevSur = (state.days[key] && state.days[key].sur) || 0;
+  state.days[key] = { pts: pts, price: price, sur: prevSur, sum: pts * price + prevSur };
   save();
   render();
   document.getElementById('fixSetup').style.display = 'none';
@@ -845,11 +991,11 @@ function mergedDays() {
   const t = todayKey();
   const data = {};
   Object.keys(state.lastExport || {}).forEach(k => {
-    if (k !== t) data[k] = { pts: state.lastExport[k].pts, price: state.lastExport[k].price };
+    if (k !== t) data[k] = { pts: state.lastExport[k].pts, price: state.lastExport[k].price, sur: state.lastExport[k].sur || 0 };
   });
   Object.keys(state.days).forEach(k => {
     if (k === t) return;
-    data[k] = { pts: dayPoints(k), price: dayPrice(k) };
+    data[k] = { pts: dayPoints(k), price: dayPrice(k), sur: daySurcharge(k) };
   });
   return data;
 }
@@ -862,20 +1008,21 @@ function computeCsvText(data) {
     const ym = yy + '-' + mm;
     if (!months[ym]) months[ym] = { first: { pts: 0, sum: 0 }, second: { pts: 0, sum: 0 } };
     const p = data[k];
-    const s = p.pts * p.price;
+    const s = p.pts * p.price + (p.sur || 0);
     if (parseInt(dd, 10) <= 15) { months[ym].first.pts += p.pts; months[ym].first.sum += s; }
     else { months[ym].second.pts += p.pts; months[ym].second.sum += s; }
   });
 
-  let csv = '\uFEFFДата;Точек;Цена;Сумма;Период;Точек за период;Сумма за период\n';
+  let csv = '\uFEFFДата;Точек;Цена;Доплата;Сумма;Период;Точек за период;Сумма за период\n';
   allKeys.forEach(k => {
     const [yy, mm, dd] = k.split('-');
     const ym = yy + '-' + mm;
     const dayNum = parseInt(dd, 10);
     const p = data[k];
+    const sur = p.sur || 0;
     const half = dayNum <= 15 ? months[ym].first : months[ym].second;
     const label = dayNum <= 15 ? '1-15' : '16-' + new Date(parseInt(yy, 10), parseInt(mm, 10), 0).getDate();
-    csv += dd + '.' + mm + '.' + yy + ';' + p.pts + ';' + p.price + ';' + (p.pts * p.price) + ';' + label + ';' + half.pts + ';' + half.sum + '\n';
+    csv += dd + '.' + mm + '.' + yy + ';' + p.pts + ';' + p.price + ';' + sur + ';' + (p.pts * p.price + sur) + ';' + label + ';' + half.pts + ';' + half.sum + '\n';
   });
   return csv;
 }
@@ -914,6 +1061,11 @@ function importCSV(input) {
   const reader = new FileReader();
   reader.onload = function(e) {
     const lines = e.target.result.replace(/^\uFEFF/, '').split(/\r?\n/);
+    let newFmt = false;
+    for (const line of lines) {
+      const head = line.replace(/^\uFEFF/, '').trim();
+      if (head.indexOf('Дата') === 0) { newFmt = head.indexOf('Доплата') !== -1; break; }
+    }
     let added = 0, skipped = 0, invalid = 0;
     const t = todayKey();
     for (const line of lines) {
@@ -929,17 +1081,20 @@ function importCSV(input) {
       const pts = parseInt(cols[1], 10);
       if (isNaN(pts) || pts < 0) { invalid++; continue; }
 
+      const sur = newFmt ? (parseInt(cols[3], 10) || 0) : 0;
+      const sumCol = parseInt(newFmt ? cols[4] : cols[3], 10);
+      const effSum = isNaN(sumCol) ? NaN : sumCol - sur;
+
       let price = state.price;
       const colPrice = parseInt(cols[2], 10);
-      const colSum = parseInt(cols[3], 10);
       if (colPrice >= 100 && colPrice <= 999) {
         price = colPrice;
-      } else if (!isNaN(colSum) && pts > 0 && colSum % pts === 0) {
-        const p = colSum / pts;
+      } else if (!isNaN(effSum) && pts > 0 && effSum % pts === 0) {
+        const p = effSum / pts;
         if (p >= 100 && p <= 999) price = p;
       }
 
-      state.days[key] = { pts: pts, price: price, sum: pts * price };
+      state.days[key] = { pts: pts, price: price, sur: sur, sum: pts * price + sur };
       added++;
     }
     save();
@@ -980,35 +1135,8 @@ function checkDayChange() {
   }
 }
 
-// --- Учет километража ---
-function toggleKm() {
-  const d = day();
-  d.km = d.km || {};
-  d.km.on = document.getElementById('kmToggle').checked;
-  save();
-  document.getElementById('kmSetup').classList.toggle('open', d.km.on);
-}
-function setKmMode(mode) {
-  const d = day();
-  d.km = d.km || {};
-  d.km.mode = mode;
-  save();
-}
-function initKm() {
-  const d = day();
-  const on = !!(d.km && d.km.on);
-  document.getElementById('kmToggle').checked = on;
-  document.getElementById('kmSetup').classList.toggle('open', on);
-  if (d.km && d.km.mode) {
-    const el = document.querySelector('input[name="kmMode"][value="' + d.km.mode + '"]');
-    if (el) el.checked = true;
-  }
-}
-
 load();
 render();
-initKm();
-
 
 setInterval(checkDayChange, 20000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDayChange(); });
@@ -1018,6 +1146,37 @@ document.getElementById('fixDate').addEventListener('change', () => {
   updateFixFields();
   restoreFocus('fixPts');
 });
+const APP_VERSION = '2026-12-17.2';
+
+window.addEventListener('load', async () => {
+  if (!navigator.onLine) return;
+  try {
+    const res = await fetch('version.json?ts=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data.version || data.version === localStorage.getItem('app_version')) return;
+    const ok = confirm(
+      'Доступно обновление приложения.\n\n' +
+      '«OK» — сохранить резервную копию данных и обновить.\n' +
+      '«Отмена» — работать на текущих файлах до следующего запуска.'
+    );
+    if (!ok) return;
+    try { localStorage.setItem('uchet_backup_v7', localStorage.getItem(KEY) || ''); } catch(e) {}
+    localStorage.setItem('app_version', data.version);
+    if (navigator.serviceWorker.controller) {
+      navigator.serviceWorker.controller.postMessage({ cmd: 'update-cache' });
+      let reloaded = false;
+      const reloadNow = () => { if (!reloaded) { reloaded = true; location.reload(); } };
+      navigator.serviceWorker.addEventListener('message', e => {
+        if (e.data && e.data.cmd === 'cache-cleared') reloadNow();
+      });
+      setTimeout(reloadNow, 1500);
+    } else {
+      location.reload();
+    }
+  } catch(e) {}
+});
+
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js')
