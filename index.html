@@ -294,6 +294,7 @@
 
 <script>
 const KEY = 'uchet_voln_v7';
+const APP_VERSION = '2026-12-17.1';   // синхронно с version.json
 const START_MIN = 8 * 60 + 30;   // 8:30
 const END_MIN   = 17 * 60 + 30;  // 17:30
 let state = { waveLen: 30, price: 100, days: {}, lastExport: {}, avgMinPts: 0 };
@@ -944,6 +945,56 @@ document.getElementById('fixDate').addEventListener('change', () => {
   updateFixFields();
   restoreFocus('fixPts');
 });
+
+// ================= Проверка обновлений =================
+const VERSION_KEY = 'uchet_app_version';
+
+async function checkUpdate() {
+  if (!navigator.onLine) return; // офлайн — работаем на текущих файлах
+  try {
+    const res = await fetch('./version.json?ts=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data.version) return;
+
+    const local = localStorage.getItem(VERSION_KEY);
+    if (local === null) {           // первый запуск — просто запоминаем версию
+      localStorage.setItem(VERSION_KEY, data.version);
+      return;
+    }
+    if (data.version === local) return; // совпало — обновление не нужно
+
+    const ok = confirm(
+      'Доступно обновление приложения.\n\n' +
+      '«OK» — сохранить резервную копию данных и обновиться.\n' +
+      '«Отмена» — остаться на текущей версии до следующего запуска.'
+    );
+    if (!ok) return; // отмену не запоминаем: спросим снова при следующем запуске
+
+    // Выгрузка базы перед обновлением: резервная копия состояния в localStorage
+    try { localStorage.setItem('uchet_backup_v7', JSON.stringify(state)); } catch (e) {}
+
+    localStorage.setItem(VERSION_KEY, data.version);
+
+    // Чистим кэш сервис-воркера, чтобы после перезагрузки скачались свежие файлы
+    try {
+      if (navigator.serviceWorker.controller) {
+        navigator.serviceWorker.controller.postMessage({ cmd: 'update-cache' });
+      }
+    } catch (e) {}
+    try {
+      if (window.caches) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map(k => caches.delete(k)));
+      }
+    } catch (e) {}
+
+    location.reload();
+  } catch (e) { /* сеть недоступна — молча работаем офлайн */ }
+}
+
+window.addEventListener('load', () => { setTimeout(checkUpdate, 1500); });
+
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js')
