@@ -387,7 +387,7 @@ function dayPoints(k) {
 function dayPrice(k) {
   const d = state.days[k];
   if (!d) return state.price;
-  return (d.price >= 100 && d.price <= 999) ? d.price : state.price;
+  return (d.price >= 50 && d.price <= 999) ? d.price : state.price;
 }
 function liveSurcharge(d) {
   const km = d && d.km;
