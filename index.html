@@ -979,15 +979,34 @@ function toggleFix() {
   }
 }
 
+function setFixDateBounds() {
+  const inp = document.getElementById('fixDate');
+  const y = new Date();
+  y.setHours(0, 0, 0, 0);
+  y.setDate(y.getDate() - 1);
+  const p = n => String(n).padStart(2, '0');
+  inp.max = y.getFullYear() + '-' + p(y.getMonth() + 1) + '-' + p(y.getDate());
+  const min = new Date();
+  min.setFullYear(min.getFullYear() - 2);
+  inp.min = min.getFullYear() + '-' + p(min.getMonth() + 1) + '-' + p(min.getDate());
+}
+
 function fillFixOptions() {
+  setFixDateBounds();
+  const inp = document.getElementById('fixDate');
   const t = todayKey();
   const keys = Object.keys(state.days)
     .filter(k => k !== t && dayPoints(k) > 0)
     .sort().reverse();
-  const sel = document.getElementById('fixDate');
-  sel.innerHTML = keys.length
-    ? keys.map(k => '<option value="' + k + '">' + fmtDateFull(k) + '</option>').join('')
-    : '<option value="">Нет завершённых дней с данными</option>';
+  if (keys.length) {
+    inp.value = keys[0];
+  } else {
+    const y = new Date();
+    y.setHours(0, 0, 0, 0);
+    y.setDate(y.getDate() - 1);
+    const p = n => String(n).padStart(2, '0');
+    inp.value = y.getFullYear() + '-' + p(y.getMonth() + 1) + '-' + p(y.getDate());
+  }
   document.getElementById('fixErr').textContent = '';
   updateFixFields();
 }
@@ -996,28 +1015,48 @@ function updateFixFields() {
   const key = document.getElementById('fixDate').value;
   const priceInp = document.getElementById('fixPrice');
   const ptsInp = document.getElementById('fixPts');
-  if (!key) { priceInp.value = ''; ptsInp.value = ''; return; }
-  priceInp.value = dayPrice(key);
-  ptsInp.value = dayPoints(key);
+  const surInp = document.getElementById('fixSur');
+  if (!key) {
+    priceInp.value = ''; ptsInp.value = ''; surInp.value = '';
+    return;
+  }
+  const d = state.days[key];
+  if (d) {
+    priceInp.value = dayPrice(key);
+    ptsInp.value = dayPoints(key);
+    surInp.value = d.sur || 0;
+  } else {
+    // День не существует — показываем дефолты, при сохранении он создастся
+    priceInp.value = state.price;
+    ptsInp.value = 0;
+    surInp.value = 0;
+  }
 }
 
 function saveFix() {
   const err = document.getElementById('fixErr');
   const key = document.getElementById('fixDate').value;
   if (!key) { err.textContent = 'Сначала выберите дату'; return; }
+  if (key >= todayKey()) { err.textContent = 'Нельзя редактировать сегодняшний или будущий день'; return; }
+
   const ptsInp = document.getElementById('fixPts');
   const priceInp = document.getElementById('fixPrice');
-  keepDigits(ptsInp); keepDigits(priceInp);
+  const surInp = document.getElementById('fixSur');
+  keepDigits(ptsInp); keepDigits(priceInp); keepDigits(surInp);
+
   const pts = parseInt(ptsInp.value, 10);
   const price = parseInt(priceInp.value, 10);
+  const sur = parseInt(surInp.value, 10) || 0;
+
   if (isNaN(pts) || pts < 0) { err.textContent = 'Количество точек: 0 или больше'; return; }
   if (isNaN(price) || price < 50 || price > 999) { err.textContent = 'Цена точки: от 50 до 999'; return; }
-  const prevSur = (state.days[key] && state.days[key].sur) || 0;
-  state.days[key] = { pts: pts, price: price, sur: prevSur, sum: pts * price + prevSur };
+  if (sur < 0) { err.textContent = 'Доплата: 0 или больше'; return; }
+
+  state.days[key] = { pts: pts, price: price, sur: sur, sum: pts * price + sur };
   save();
   render();
   document.getElementById('fixSetup').style.display = 'none';
-  showToast('День ' + fmtDate(key) + ' исправлен: ' + pts + ' точ.');
+  showToast('День ' + fmtDate(key) + ' исправлен: ' + pts + ' точ., доплата ' + fmtMoney(sur) + ' \u20BD');
 }
 
 function exportFileName() {
