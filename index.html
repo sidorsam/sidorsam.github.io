@@ -857,7 +857,9 @@ window.addEventListener('resize', updateMini);
 
 function renderHistory() {
   const t = todayKey();
-  const keys = Object.keys(state.days).filter(k => k !== t).sort().reverse().slice(0, 30);
+  const keys = Object.keys(state.days)
+    .filter(k => k !== t && dayPoints(k) > 0)
+    .sort().reverse().slice(0, 30);
   const el = document.getElementById('history');
   if (!keys.length) {
     el.innerHTML = '<div class="empty">Пока нет истории — она появится после первого дня</div>';
@@ -1110,6 +1112,11 @@ function mergedDays() {
   Object.keys(state.days).forEach(k => {
     if (k === t) return;
     data[k] = { pts: dayPoints(k), price: dayPrice(k), sur: daySurcharge(k) };
+  });
+  // Автодобавленные пустые дни не должны попадать в CSV
+  Object.keys(data).forEach(k => {
+    const p = data[k];
+    if (p.pts === 0 && (p.sur || 0) === 0) delete data[k];
   });
   return data;
 }
