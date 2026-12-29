@@ -491,6 +491,40 @@ function finalizeDay(k) {
   state.days[k] = { pts: pts, price: price, sum: pts * price + sur, sur: sur };
 }
 
+function autoAddMissedDays() {
+  const t = todayKey();
+  const existingKeys = Object.keys(state.days).filter(k => k !== t && dayPoints(k) > 0);
+  if (!existingKeys.length) return;
+
+  existingKeys.sort();
+  const oldest = existingKeys[0];
+
+  const p = n => String(n).padStart(2, '0');
+  const y = new Date();
+  y.setHours(0, 0, 0, 0);
+  y.setDate(y.getDate() - 1);
+  const yesterdayKey = y.getFullYear() + '-' + p(y.getMonth() + 1) + '-' + p(y.getDate());
+
+  // Ограничим окно: не глубже 30 дней от сегодня
+  const minDate = new Date();
+  minDate.setHours(0, 0, 0, 0);
+  minDate.setDate(minDate.getDate() - 30);
+  const minKey = minDate.getFullYear() + '-' + p(minDate.getMonth() + 1) + '-' + p(minDate.getDate());
+
+  const startKey = oldest > minKey ? oldest : minKey;
+  if (startKey > yesterdayKey) return;
+
+  const [sy, sm, sd] = startKey.split('-').map(Number);
+  const startDate = new Date(sy, sm - 1, sd);
+
+  for (let d = new Date(startDate); d <= y; d.setDate(d.getDate() + 1)) {
+    const key = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+    if (!state.days[key]) {
+      state.days[key] = { pts: 0, price: state.price, sur: 0, sum: 0 };
+    }
+  }
+}
+
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
@@ -503,6 +537,7 @@ function load() {
 
   const t = todayKey();
   Object.keys(state.days).forEach(k => { if (k !== t) finalizeDay(k); });
+  autoAddMissedDays();                       // <-- НОВОЕ
   if (!state.days[t]) state.days[t] = { counts: [''], times: [START_MIN], price: state.price };
   currentDayKey = t;
 }
